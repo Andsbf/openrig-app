@@ -11,7 +11,6 @@ struct TerminalsView: View {
     @Environment(RigStore.self) private var rig
     @Environment(AppStore.self) private var app
     @Environment(SelectionStore.self) private var selection
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Where the grid was scrolled before Type mode, to put it back afterwards.
     @State private var scroll = ScrollPosition(edge: .top)
@@ -31,8 +30,6 @@ struct TerminalsView: View {
     private enum Metrics {
         static let spacing: CGFloat = 8
         static let padding: CGFloat = 16
-        /// A tile's header, footer and body padding around the terminal while typing; sizes the typing tile.
-        static let typingChrome: CGFloat = 96
         static let stripHeight: CGFloat = 28
         static let largeMinWidth: CGFloat = 460
         static let largeMinHeight: CGFloat = 260
@@ -135,20 +132,17 @@ struct TerminalsView: View {
         let smallHeight =
             large.isEmpty ? max(Metrics.smallHeight, share(available, rows: smallRows)) : Metrics.smallHeight
 
-        // Type mode: a strip of the other seats (so a new prompt elsewhere stays in sight), then the typing tile, as
-        // tall as its pane needs at a readable size. Esc or ⌘T brings the grid back as it was.
+        // Type mode: a strip of the other seats (so a new prompt elsewhere stays in sight), then the typing tile,
+        // filling the rest of the column. Esc or ⌘T brings the grid back as it was.
         let typingSeat = terminals.typing ? graph.seats.first { $0.id == terminals.focusedSeatID } : nil
+        let typingHeight = max(Metrics.largeMinHeight, available - Metrics.stripHeight - Metrics.spacing)
 
         return VStack(alignment: .leading, spacing: Metrics.spacing) {
             if let typingSeat {
                 seatStrip(graph.seats.filter { $0.id != typingSeat.id })
                     .transition(.opacity)
                 TerminalTile(seat: typingSeat, large: true, voiceOverTile: $voiceOverTile)
-                    .frame(
-                        width: width,
-                        height: typingHeight(
-                            typingSeat, width: width, available: available - Metrics.stripHeight - Metrics.spacing)
-                    )
+                    .frame(width: width, height: typingHeight)
                     .transition(.opacity)
             } else {
                 Group {
@@ -203,17 +197,6 @@ struct TerminalsView: View {
         let known = Set(frozen.large + frozen.small)
         small += graph.seats.filter { !known.contains($0.id) && !largeIDs.contains($0.id) }.map { Slot(seat: $0) }
         return (largeIDs.compactMap(seat), small, frozen.filler)
-    }
-
-    /// The typing tile's height: its whole pane at the width-fit size when that fits, else everything available.
-    private func typingHeight(_ seat: Seat, width: CGFloat, available: CGFloat) -> CGFloat {
-        let room = max(Metrics.largeMinHeight, available)
-        guard let snap = terminals.snapshot(seat) else { return room }
-        let font = TerminalSurface.fittingFontSize(
-            cols: snap.cols, width: width - 24, scale: displayScale,
-            range: CGFloat(app.settings.smallestTileText)...13)
-        let needed = CGFloat(snap.rows + snap.statusRows) * TerminalSurface.lineHeight(font) + Metrics.typingChrome
-        return min(room, max(Metrics.largeMinHeight, needed))
     }
 
     /// The other seats while typing: a status dot and name each, coral when one needs you. Clicking one leaves Type
