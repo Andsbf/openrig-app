@@ -634,6 +634,10 @@ struct TerminalTile: View {
                     let shown = fitsWhole ? paneRows : max(2, Int(inner.height / TerminalSurface.lineHeight(typeFont)))
                     let target = GridSize(cols: snap.cols, rows: shown)
                     let offset = snap.panOffset(clientRows: shown - snap.statusRows)
+                    // The pane itself takes the tile's grid at the largest tile text while typing, so the agent
+                    // redraws to fit; the fitting above then shows it whole. Done gives the pane its size back.
+                    let fill = TerminalSurface.grid(fitting: inner.width, inner.height, at: 13, scale: displayScale)
+                    let paneFit = GridSize(cols: fill.cols, rows: fill.rows - snap.statusRows)
                     Group {
                         if let history = terminals.history {
                             // As many rows as the tile fits, not the client's grid, which lags a resize. tmux
@@ -658,6 +662,7 @@ struct TerminalTile: View {
                     }
                     .onChange(of: target, initial: true) { if inner.width > 0 { terminals.fitAttach(target) } }
                     .onChange(of: offset, initial: true) { terminals.pan(offset) }
+                    .onChange(of: paneFit, initial: true) { if inner.width > 0 { terminals.sizePane(paneFit) } }
                     // The daemon reports prompts every few seconds; the pane shows one within a second. Either way
                     // typing stops before Enter could answer it.
                     .onChange(of: PromptScreen(lines: snap.lines) != nil) { _, prompted in
